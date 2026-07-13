@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>ProCam OBS • Professional Auto Focus</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #000;
+      font-family: 'SF Pro Display', 'Inter', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      touch-action: pan-x pan-y pinch-zoom;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      height: 100vh;
+      height: 100dvh;
+      width: 100vw;
+      width: 100dvw;
+      position: fixed;
+      top: 0;
+      left: 0;
+    }
+
+    .app-container {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: #000;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .camera-view {
+      flex: 1;
+      width: 100%;
+      position: relative;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #000;
+      will-change: transform;
+      transform-origin: center center;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      -webkit-transform: translateZ(0);
+      transform: translateZ(0);
+    }
+
+    video.mirror-front {
+      transform: scaleX(-1) translateZ(0);
+    }
+
+    video.mirror-back {
+      transform: scaleX(1) translateZ(0);
+    }
+
+    .status-top {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 20;
+      pointer-events: none;
+      gap: 6px;
+    }
+
+    .rec-dot {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(0,0,0,0.5);
+      backdrop-filter: blur(12px);
+      padding: 5px 12px;
+      border-radius: 20px;
+      border: 1px solid rgba(255,255,255,0.18);
+      font-size: 0.7rem;
+      color: #fff;
+    }
+
+    .live-indicator {
+      width: 7px;
+      height: 7px;
+      background: #ff3b30;
+      border-radius: 50%;
+      box-shadow: 0 0 8px #ff3b30;
+      animation: livePulse 1.4s infinite;
+    }
+
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.5); }
+    }
+
+    .bitrate-badge {
+      background: rgba(0,0,0,0.5);
+      backdrop-filter: blur(12px);
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-weight: 600;
+      font-size: 0.7rem;
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.18);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .pro-toolbar {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      z-index: 30;
+      background: rgba(18, 20, 28, 0.7);
+      backdrop-filter: blur(22px);
+      padding: 8px 18px;
+      border-radius: 32px;
+      border: 1px solid rgba(255,255,255,0.2);
+      box-shadow: 0 12px 28px rgba(0,0,0,0.55);
+    }
+
+    .tool-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 1.15rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border: 1px solid transparent;
+    }
+
+    .tool-icon.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      box-shadow: 0 0 16px #2563eb60;
+    }
+
+    .tool-icon:active {
+      transform: scale(0.9);
+      background: #3b82f6;
+    }
+
+    .settings-panel {
+      position: absolute;
+      bottom: 90px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 18, 25, 0.9);
+      backdrop-filter: blur(32px);
+      border-radius: 24px;
+      padding: 14px 18px;
+      display: none;
+      gap: 12px;
+      z-index: 40;
+      border: 1px solid rgba(255,255,255,0.18);
+      box-shadow: 0 18px 36px rgba(0,0,0,0.65);
+      min-width: 220px;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .settings-panel.visible {
+      display: flex;
+    }
+
+    .quality-options, .orientation-options {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .quality-btn, .orientation-btn {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #ddd;
+      padding: 7px 14px;
+      border-radius: 20px;
+      font-weight: 600;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: 0.2s;
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .quality-btn.selected, .orientation-btn.selected {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: white;
+      box-shadow: 0 0 14px #2563eb;
+    }
+
+    .obs-link-mini {
+      background: #0f172a;
+      border-radius: 18px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.7rem;
+      color: #b9c7ff;
+      border: 1px solid #2d3a5e;
+      flex-wrap: wrap;
+    }
+
+    #copyObsBtn {
+      background: #2563eb;
+      border: none;
+      color: white;
+      border-radius: 16px;
+      padding: 6px 14px;
+      font-weight: 600;
+      font-size: 0.7rem;
+      cursor: pointer;
+    }
+
+    @media (max-width: 400px) {
+      .tool-icon {
+        width: 34px;
+        height: 34px;
+        font-size: 1.05rem;
+      }
+      .pro-toolbar {
+        gap: 8px;
+        padding: 6px 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="app-container">
+  <div class="camera-view" id="cameraView">
+    <video id="camVideo" autoplay playsinline muted></video>
+
+    <div class="status-top">
+      <div class="rec-dot">
+        <span class="live-indicator"></span>
+        <span id="statusLabel">LIVE</span>
+      </div>
+      <div class="bitrate-badge">
+        <span>📶</span> <span id="bitrateDisplay">NATIVE</span>
+      </div>
+    </div>
+
+    <div class="pro-toolbar">
+      <div class="tool-icon" id="iconQuality" title="Kualitas">🎛️</div>
+      <div class="tool-icon" id="iconOrientation" title="Orientasi">📐</div>
+      <div class="tool-icon" id="iconCamera" title="Ganti Kamera">🔄</div>
+      <div class="tool-icon" id="iconLink" title="OBS Link">🔗</div>
+      <div class="tool-icon" id="iconFullscreen" title="Fullscreen">⛶</div>
+    </div>
+
+    <div class="settings-panel" id="settingsPanel"></div>
+  </div>
+</div>
+
+<script>
+  (function() {
+    // DOM Elements
+    const video = document.getElementById('camVideo');
+    const cameraView = document.getElementById('cameraView');
+    const statusLabel = document.getElementById('statusLabel');
+    const bitrateDisplay = document.getElementById('bitrateDisplay');
+    const settingsPanel = document.getElementById('settingsPanel');
+    const iconQuality = document.getElementById('iconQuality');
+    const iconOrientation = document.getElementById('iconOrientation');
+    const iconCamera = document.getElementById('iconCamera');
+    const iconLink = document.getElementById('iconLink');
+    const iconFullscreen = document.getElementById('iconFullscreen');
+
+    // State
+    let mediaStream = null;
+    let videoTrack = null;
+    let currentFacingMode = 'user';
+    let currentQuality = 'native';
+    let currentOrientation = 'landscape';
+    let peerConnection = null;
+    
+    const ROOM_ID = 'room-' + crypto.randomUUID().substring(0, 8);
+    window.location.hash = ROOM_ID;
+    const obsUrl = window.location.origin + window.location.pathname + '?view=1&room=' + ROOM_ID;
+
+    let currentZoom = 1.0;
+    let initialPinchDistance = 0;
+    let initialZoom = 1.0;
+
+    const qualityMap = {
+      native: { label: '📱 Native' },
+      high: { width: 1920, height: 1080, frameRate: 30, bitrate: 5000, label: '1080p' },
+      medium: { width: 1280, height: 720, frameRate: 30, bitrate: 2500, label: '720p' },
+      low: { width: 640, height: 360, frameRate: 24, bitrate: 800, label: '360p' }
+    };
+
+    // Fungsi untuk mengaktifkan continuous autofocus (fokus profesional otomatis)
+    async function enableContinuousAutoFocus() {
+      if (!videoTrack) return;
+      
+      try {
+        const capabilities = videoTrack.getCapabilities();
+        if (capabilities.focusMode) {
+          if (capabilities.focusMode.includes('continuous')) {
+            await videoTrack.applyConstraints({
+              advanced: [{ focusMode: 'continuous' }]
+            });
+            console.log('✅ Continuous autofocus aktif');
+          } else if (capabilities.focusMode.includes('auto')) {
+            await videoTrack.applyConstraints({
+              advanced: [{ focusMode: 'auto' }]
+            });
+            console.log('✅ Auto focus aktif');
+          }
+        }
+      } catch (e) {
+        console.log('⚠️ Tidak bisa mengatur focus mode:', e);
+      }
+    }
+
+    // Optimasi kamera untuk kualitas profesional
+    async function startCamera(facingMode = 'user', qualityKey = 'native', orientation = 'landscape') {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+        mediaStream = null;
+      }
+
+      let constraints = {
+        video: {
+          facingMode: facingMode,
+          aspectRatio: orientation === 'landscape' ? { ideal: 16/9 } : { ideal: 9/16 }
+        },
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false
+        }
+      };
+
+      if (qualityKey === 'native') {
+        constraints.video.width = { ideal: 1920 };
+        constraints.video.height = { ideal: 1080 };
+        constraints.video.frameRate = { ideal: 30 };
+      } else {
+        const q = qualityMap[qualityKey];
+        constraints.video.width = { ideal: q.width };
+        constraints.video.height = { ideal: q.height };
+        constraints.video.frameRate = { ideal: q.frameRate };
+      }
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        video.srcObject = mediaStream;
+        videoTrack = mediaStream.getVideoTracks()[0];
+
+        if (videoTrack) {
+          const settings = videoTrack.getSettings();
+          bitrateDisplay.textContent = `${settings.width}x${settings.height}`;
+          
+          // Aktifkan continuous autofocus secara otomatis
+          await enableContinuousAutoFocus();
+        }
+
+        video.classList.remove('mirror-front', 'mirror-back');
+        video.style.transform = '';
+        if (facingMode === 'environment') {
+          video.classList.add('mirror-back');
+        } else {
+          video.classList.add('mirror-front');
+        }
+
+        currentFacingMode = facingMode;
+        currentQuality = qualityKey;
+        currentOrientation = orientation;
+        statusLabel.textContent = 'LIVE';
+        currentZoom = 1.0;
+        applyZoomTransform();
+
+        if (peerConnection) {
+          updatePeerConnectionStream(mediaStream);
+        } else {
+          setupPeerConnection(mediaStream);
+        }
+
+        return true;
+      } catch (err) {
+        console.error('Kamera error:', err);
+        statusLabel.textContent = 'ERROR';
+        return false;
+      }
+    }
+
+    function applyZoomTransform() {
+      if (!video) return;
+      requestAnimationFrame(() => {
+        let baseTransform = currentFacingMode === 'user' ? 'scaleX(-1)' : 'scaleX(1)';
+        video.style.transform = `${baseTransform} scale(${currentZoom}) translateZ(0)`;
+      });
+    }
+
+    // Touch handlers untuk pinch zoom saja (tanpa fokus manual)
+    cameraView.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        initialPinchDistance = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        initialZoom = currentZoom;
+      }
+    }, { passive: false });
+
+    cameraView.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        const newDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        const scale = newDist / initialPinchDistance;
+        currentZoom = Math.min(5.0, Math.max(1.0, initialZoom * scale));
+        applyZoomTransform();
+      }
+    }, { passive: false });
+
+    cameraView.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) {
+        initialPinchDistance = 0;
+      }
+    });
+
+    // Zoom dengan scroll mouse untuk desktop
+    cameraView.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      currentZoom = Math.min(5.0, Math.max(1.0, currentZoom + (e.deltaY < 0 ? 0.1 : -0.1)));
+      applyZoomTransform();
+    }, { passive: false });
+
+    // Ganti kamera
+    async function toggleCamera() {
+      const newMode = currentFacingMode === 'user' ? 'environment' : 'user';
+      await startCamera(newMode, currentQuality, currentOrientation);
+      iconCamera.classList.toggle('active', newMode === 'environment');
+    }
+
+    async function setQuality(qualityKey) {
+      await startCamera(currentFacingMode, qualityKey, currentOrientation);
+      renderQualityPanel();
+    }
+
+    async function setOrientation(orientation) {
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock(orientation);
+        }
+      } catch (e) {}
+      currentOrientation = orientation;
+      await startCamera(currentFacingMode, currentQuality, orientation);
+      renderOrientationPanel();
+    }
+
+    // Peer Connection untuk OBS
+    async function setupPeerConnection(stream) {
+      if (peerConnection) peerConnection.close();
+      
+      peerConnection = new RTCPeerConnection({
+        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+        iceTransportPolicy: 'all',
+        bundlePolicy: 'max-bundle',
+        rtcpMuxPolicy: 'require'
+      });
+
+      stream.getTracks().forEach(track => peerConnection.addTrack(track, stream));
+
+      peerConnection.onicecandidate = (e) => {
+        if (e.candidate) {
+          let candidates = JSON.parse(localStorage.getItem(`ice-${ROOM_ID}`) || '[]');
+          candidates.push(e.candidate);
+          localStorage.setItem(`ice-${ROOM_ID}`, JSON.stringify(candidates));
+        }
+      };
+
+      const offer = await peerConnection.createOffer({
+        offerToReceiveAudio: false,
+        offerToReceiveVideo: false
+      });
+      await peerConnection.setLocalDescription(offer);
+      localStorage.setItem(`offer-${ROOM_ID}`, JSON.stringify(peerConnection.localDescription));
+
+      window.addEventListener('storage', async (e) => {
+        if (e.key === `answer-${ROOM_ID}` && e.newValue && peerConnection) {
+          try {
+            const answer = JSON.parse(e.newValue);
+            if (!peerConnection.currentRemoteDescription) {
+              await peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
+            }
+          } catch (err) {}
+        }
+      });
+    }
+
+    function updatePeerConnectionStream(stream) {
+      if (!peerConnection) return;
+      const senders = peerConnection.getSenders();
+      stream.getTracks().forEach(track => {
+        const sender = senders.find(s => s.track?.kind === track.kind);
+        if (sender) sender.replaceTrack(track);
+      });
+    }
+
+    // Panel rendering
+    function showPanel(content) {
+      settingsPanel.innerHTML = content;
+      settingsPanel.classList.add('visible');
+    }
+
+    function hidePanel() {
+      settingsPanel.classList.remove('visible');
+    }
+
+    function renderQualityPanel() {
+      const qualities = ['native', 'high', 'medium', 'low'];
+      showPanel(`
+        <div class="quality-options">
+          ${qualities.map(q => `
+            <div class="quality-btn ${currentQuality === q ? 'selected' : ''}" data-quality="${q}">
+              ${qualityMap[q].label}
+            </div>
+          `).join('')}
+        </div>
+      `);
+      document.querySelectorAll('.quality-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => setQuality(e.currentTarget.dataset.quality));
+      });
+    }
+
+    function renderOrientationPanel() {
+      showPanel(`
+        <div class="orientation-options">
+          <div class="orientation-btn ${currentOrientation === 'landscape' ? 'selected' : ''}" data-orientation="landscape">🖥️ Lanskap</div>
+          <div class="orientation-btn ${currentOrientation === 'portrait' ? 'selected' : ''}" data-orientation="portrait">📱 Potret</div>
+        </div>
+      `);
+      document.querySelectorAll('.orientation-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => setOrientation(e.currentTarget.dataset.orientation));
+      });
+    }
+
+    function renderLinkPanel() {
+      showPanel(`
+        <div class="obs-link-mini">
+          <span>🔗 OBS</span>
+          <code style="max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.6rem;">${obsUrl}</code>
+          <button id="copyObsBtn">Salin</button>
+        </div>
+      `);
+      document.getElementById('copyObsBtn')?.addEventListener('click', () => {
+        navigator.clipboard.writeText(obsUrl).then(() => alert('URL OBS disalin!'));
+      });
+    }
+
+    // Icon events
+    iconQuality.addEventListener('click', () => {
+      if (settingsPanel.classList.contains('visible') && settingsPanel.dataset.panel === 'quality') { hidePanel(); return; }
+      settingsPanel.dataset.panel = 'quality';
+      renderQualityPanel();
+    });
+    
+    iconOrientation.addEventListener('click', () => {
+      if (settingsPanel.classList.contains('visible') && settingsPanel.dataset.panel === 'orientation') { hidePanel(); return; }
+      settingsPanel.dataset.panel = 'orientation';
+      renderOrientationPanel();
+    });
+    
+    iconCamera.addEventListener('click', () => { 
+      toggleCamera(); 
+      hidePanel(); 
+    });
+    
+    iconLink.addEventListener('click', () => {
+      if (settingsPanel.classList.contains('visible') && settingsPanel.dataset.panel === 'link') { hidePanel(); return; }
+      settingsPanel.dataset.panel = 'link';
+      renderLinkPanel();
+    });
+    
+    iconFullscreen.addEventListener('click', async () => {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+        if (currentOrientation === 'landscape') {
+          try { await screen.orientation.lock('landscape'); } catch(e) {}
+        }
+      }
+      hidePanel();
+    });
+
+    // Tutup panel saat klik di luar
+    document.addEventListener('click', (e) => {
+      if (!settingsPanel.contains(e.target) && !e.target.closest('.tool-icon')) {
+        hidePanel();
+      }
+    });
+
+    // OBS Viewer mode (multi-room)
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('view') === '1') {
+      const roomParam = urlParams.get('room') || ROOM_ID;
+      document.querySelector('.pro-toolbar').style.display = 'none';
+      document.querySelector('.status-top').style.display = 'none';
+      
+      async function receiveStream(roomId) {
+        const pc = new RTCPeerConnection({ 
+          iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+          iceTransportPolicy: 'all'
+        });
+        
+        pc.ontrack = (e) => {
+          video.srcObject = e.streams[0];
+          statusLabel.textContent = 'RECEIVING';
+        };
+        
+        const checkOffer = () => {
+          const offer = localStorage.getItem(`offer-${roomId}`);
+          if (offer) {
+            pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(offer)))
+              .then(() => pc.createAnswer())
+              .then(answer => pc.setLocalDescription(answer))
+              .then(() => {
+                localStorage.setItem(`answer-${roomId}`, JSON.stringify(pc.localDescription));
+              });
+          } else {
+            setTimeout(checkOffer, 800);
+          }
+        };
+        checkOffer();
+
+        const processIce = () => {
+          const candidates = JSON.parse(localStorage.getItem(`ice-${roomId}`) || '[]');
+          candidates.forEach(c => pc.addIceCandidate(new RTCIceCandidate(c)));
+        };
+        setInterval(processIce, 1500);
+      }
+      receiveStream(roomParam);
+    } else {
+      // Broadcaster mode
+      startCamera('user', 'native', 'landscape');
+    }
+
+    // Cleanup
+    window.addEventListener('beforeunload', () => {
+      if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+      if (peerConnection) peerConnection.close();
+    });
+  })();
+</script>
+</body>
+</html>
